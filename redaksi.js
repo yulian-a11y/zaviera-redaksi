@@ -11,15 +11,11 @@ function status(pesan) {
   $('status').scrollIntoView({ block: 'center' });
 }
 
-// Token hanya ada di kolom isian; tidak pernah disimpan atau ditampilkan.
 async function api(path, body) {
   const owner = $('owner').value.trim();
   const repo = $('repo').value.trim();
-  const token = $('token').value.replace(/[^A-Za-z0-9_]/g, '');
-  if (![owner, repo].every((v) => /^[\w.-]+$/.test(v))) throw new Error('Isi pemilik dan nama repositori tanpa spasi atau alamat lengkap.');
-  if (!token.startsWith('github_pat_') || token.length < 80) {
-    throw new Error(`Isi kolom Token bukan token utuh (panjang ${token.length} karakter). Token diawali github_pat_.`);
-  }
+  const token = $('token').value.replace(/\s/g, '');
+  if (!owner || !repo || !token) throw new Error('Isi pemilik, repositori, dan token.');
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
     method: body ? 'PUT' : 'GET',
     cache: 'no-store',
@@ -27,12 +23,8 @@ async function api(path, body) {
     body: body ? JSON.stringify(body) : undefined
   });
   if (!res.ok) {
-    const arti = {
-      401: 'Token tidak berlaku. Buat token baru dan salin dengan tombol salin.',
-      403: 'Izin token kurang. Atur Contents: Read and write.',
-      404: 'Repositori atau articles.json tidak ditemukan, atau token tidak diberi akses ke repositori itu.'
-    }[res.status] || 'Coba sambungkan ulang.';
-    throw new Error(`Galat ${res.status}. ${arti}`);
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(`Galat ${res.status} dari GitHub: ${detail.message || 'tanpa keterangan'}`);
   }
   return res.json();
 }
@@ -45,7 +37,6 @@ const keBase64 = (bytes) => {
 
 async function ambil() {
   const f = await api('articles.json');
-  if (!f.content) throw new Error('articles.json kosong atau lebih dari 1 MB.');
   const bytes = Uint8Array.from(atob(f.content.replace(/\n/g, '')), (c) => c.charCodeAt(0));
   return { data: JSON.parse(new TextDecoder().decode(bytes)), sha: f.sha };
 }
@@ -57,11 +48,10 @@ function simpan(data, sha, message) {
 
 function isiDaftar(data) {
   artikel = data;
-  const baru = new Option('Artikel baru', '');
-  $('daftar').replaceChildren(baru, ...data.map((a) => new Option(a.judul, a.id)));
+  $('daftar').replaceChildren(new Option('Artikel baru', ''), ...data.map((a) => new Option(a.judul, a.id)));
 }
 
-// Gambar digambar ulang: ukuran dikecilkan dan metadata (termasuk lokasi GPS) hilang.
+// Gambar dikecilkan dan data lokasinya dibuang.
 async function olahFoto(file) {
   const bmp = await createImageBitmap(file);
   const skala = Math.min(1, 1600 / bmp.width);
@@ -84,7 +74,6 @@ function baca() {
     let url = sisa.join('|').trim();
     let n = nama.trim();
     if (!url && /^https?:\/\//i.test(n)) { url = n; n = ''; }
-    if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error('Alamat sumber harus diawali https:// atau http:// tanpa spasi.');
     return { nama: n || url, url };
   });
   return v;
@@ -97,7 +86,7 @@ function pratinjau() {
   const file = $('foto').files[0];
   if (file) node.push(Object.assign(document.createElement('img'), { src: URL.createObjectURL(file), alt: v.alt }));
   $('pratinjau').replaceChildren(...node, ...v.isi.map((p) => el('p', p)),
-    ...(v.sumber.length ? [el('h3', 'Sumber'), ...v.sumber.map((s) => el('p', s.url ? `${s.nama}: ${s.url}` : s.nama))] : []));
+    ...v.sumber.map((s) => el('p', 'Sumber: ' + s.nama)));
 }
 
 async function terbitkan() {
@@ -121,7 +110,7 @@ async function terbitkan() {
   isiDaftar(data);
   $('daftar').value = item.id;
   $('foto').value = '';
-  status('Terkirim. Portal diperbarui setelah hosting selesai membangun, biasanya beberapa menit.');
+  status('Terkirim. Tunggu beberapa menit, lalu muat ulang portal.');
 }
 
 async function hapus() {
@@ -156,7 +145,6 @@ $('daftar').addEventListener('change', () => {
   $('pratinjau').replaceChildren();
 });
 
-// Draf teks disimpan di peramban ini saja.
 document.addEventListener('input', () => {
   try { localStorage.setItem('draf', JSON.stringify(Object.fromEntries(['daftar', ...TEKS].map((k) => [k, $(k).value])))); } catch {}
 });
