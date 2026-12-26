@@ -1,0 +1,11 @@
+*{box-sizing:border-box}
+body{max-width:720px;margin:auto;padding:16px;font:16px/1.55 system-ui,sans-serif;background:#f4f7f6;color:#17211d}
+h1{background:#047857;color:#fff;padding:16px;border-radius:6px}
+fieldset{background:#fff;border:1px solid #dce4e1;border-radius:6px;margin:0 0 16px}
+legend{font-weight:700;color:#047857}
+label{display:block;margin:10px 0}
+input,select,textarea{display:block;width:100%;font:inherit;padding:8px;border:1px solid #b8c6c1;border-radius:4px}
+button{font:inherit;padding:10px 18px;border:0;border-radius:4px;background:#047857;color:#fff;margin:0 6px 6px 0}
+button:disabled{opacity:.5}
+#hapus{background:#9f1239}
+#pratinjau img{max-width:100%}
