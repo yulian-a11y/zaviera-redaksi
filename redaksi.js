@@ -4,20 +4,36 @@ if (window.top !== window.self) throw new Error('Halaman dibingkai');
 const $ = (id) => document.getElementById(id);
 const TEKS = ['judul', 'kanal', 'ringkasan', 'isi', 'alt', 'sumber'];
 let artikel = [];
+$('token').autocomplete = 'new-password';
 
-function status(pesan) { $('status').textContent = pesan; }
+function status(pesan) {
+  $('status').textContent = pesan;
+  $('status').scrollIntoView({ block: 'center' });
+}
 
-// Token hanya ada di kolom isian; tidak pernah disimpan.
+// Token hanya ada di kolom isian; tidak pernah disimpan atau ditampilkan.
 async function api(path, body) {
-  const owner = $('owner').value.trim(), repo = $('repo').value.trim(), token = $('token').value.trim();
-  if (![owner, repo].every((v) => /^[\w.-]+$/.test(v)) || !token) throw new Error('Lengkapi pemilik, repositori, dan token.');
+  const owner = $('owner').value.trim();
+  const repo = $('repo').value.trim();
+  const token = $('token').value.replace(/[^A-Za-z0-9_]/g, '');
+  if (![owner, repo].every((v) => /^[\w.-]+$/.test(v))) throw new Error('Isi pemilik dan nama repositori tanpa spasi atau alamat lengkap.');
+  if (!token.startsWith('github_pat_') || token.length < 80) {
+    throw new Error(`Isi kolom Token bukan token utuh (panjang ${token.length} karakter). Token diawali github_pat_.`);
+  }
   const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
     method: body ? 'PUT' : 'GET',
     cache: 'no-store',
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
     body: body ? JSON.stringify(body) : undefined
   });
-  if (!res.ok) throw new Error(`GitHub menolak (${res.status}). Periksa nama repositori dan izin token, lalu coba lagi.`);
+  if (!res.ok) {
+    const arti = {
+      401: 'Token tidak berlaku. Buat token baru dan salin dengan tombol salin.',
+      403: 'Izin token kurang. Atur Contents: Read and write.',
+      404: 'Repositori atau articles.json tidak ditemukan, atau token tidak diberi akses ke repositori itu.'
+    }[res.status] || 'Coba sambungkan ulang.';
+    throw new Error(`Galat ${res.status}. ${arti}`);
+  }
   return res.json();
 }
 
@@ -77,7 +93,7 @@ function baca() {
 function pratinjau() {
   const v = baca();
   const el = (tag, teks) => Object.assign(document.createElement(tag), { textContent: teks });
-  const node = [el('h2', v.judul), el('strong', v.kanal), el('p', v.ringkasan)];
+  const node = [el('p', 'PRATINJAU, belum terbit'), el('h2', v.judul), el('strong', v.kanal), el('p', v.ringkasan)];
   const file = $('foto').files[0];
   if (file) node.push(Object.assign(document.createElement('img'), { src: URL.createObjectURL(file), alt: v.alt }));
   $('pratinjau').replaceChildren(...node, ...v.isi.map((p) => el('p', p)),
@@ -128,7 +144,7 @@ function aksi(id, fn) {
   });
 }
 
-aksi('muat', async () => { isiDaftar((await ambil()).data); status('Tersambung.'); });
+aksi('muat', async () => { status('Menyambungkan…'); isiDaftar((await ambil()).data); status('Tersambung.'); });
 aksi('lihat', pratinjau);
 aksi('terbit', terbitkan);
 aksi('hapus', hapus);
