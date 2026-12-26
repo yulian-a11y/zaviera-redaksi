@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<title>Redaksi Zaviera</title>
+<link rel="stylesheet" href="redaksi.css">
+<script src="redaksi.js" defer></script>
+</head>
+<body>
+<h1>Redaksi Zaviera</h1>
+
+<fieldset>
+  <legend>Sambungan ke repositori portal</legend>
+  <label>Pemilik (username GitHub) <input id="owner" autocomplete="off"></label>
+  <label>Nama repositori portal <input id="repo" autocomplete="off"></label>
+  <label>Token GitHub <input id="token" type="password" autocomplete="off"></label>
+  <button type="button" id="muat">Sambungkan</button>
+</fieldset>
+
+<fieldset>
+  <legend>Tulisan</legend>
+  <label>Ubah artikel lama <select id="daftar"><option value="">Artikel baru</option></select></label>
+  <label>Judul <input id="judul" maxlength="140"></label>
+  <label>Kanal <select id="kanal"><option>AI Indonesia</option><option>Global</option><option>Kebijakan</option><option>Riset</option><option>Bisnis</option><option>Opini</option></select></label>
+  <label>Ringkasan <textarea id="ringkasan" rows="2" maxlength="300"></textarea></label>
+  <label>Isi berita atau argumentasi (baris kosong memisahkan paragraf) <textarea id="isi" rows="12"></textarea></label>
+  <label>Foto (JPG, PNG, atau WebP) <input id="foto" type="file" accept="image/jpeg,image/png,image/webp"></label>
+  <label>Keterangan foto <input id="alt" maxlength="160"></label>
+  <label>Sumber, satu per baris (Nama sumber | https://alamat) <textarea id="sumber" rows="4"></textarea></label>
+</fieldset>
+
+<p>
+  <button type="button" id="lihat">Pratinjau</button>
+  <button type="button" id="terbit">Terbitkan</button>
+  <button type="button" id="hapus">Hapus artikel</button>
+</p>
+<p id="status" role="status"></p>
+<article id="pratinjau"></article>
+</body>
+</html>
