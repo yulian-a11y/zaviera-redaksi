@@ -1,154 +1,161 @@
 'use strict';
-if (window.top !== window.self) throw new Error('Halaman dibingkai');
-
+const REPO = 'yulian-a11y/Zaviera-Informesyen-';
 const $ = (id) => document.getElementById(id);
-const TEKS = ['judul', 'kanal', 'ringkasan', 'isi', 'alt', 'sumber'];
-let artikel = [];
-$('token').autocomplete = 'new-password';
+const say = (t) => { $('pesan').textContent = t; };
+let token = '', artikel = [], sha = '', edit = null;
 
-function status(pesan) {
-  $('status').textContent = pesan;
-  $('status').scrollIntoView({ block: 'center' });
-}
-
-async function api(path, body) {
-  const owner = $('owner').value.trim();
-  const repo = $('repo').value.trim();
-  const token = $('token').value.replace(/\s/g, '');
-  if (!owner || !repo || !token) throw new Error('Isi pemilik, repositori, dan token.');
-  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${path}`, {
-    method: body ? 'PUT' : 'GET',
-    cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
-    body: body ? JSON.stringify(body) : undefined
+async function api(path, options = {}) {
+  const r = await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`, {
+    ...options, cache: 'no-store',
+    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
   });
-  if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(`Galat ${res.status} dari GitHub: ${detail.message || 'tanpa keterangan'}`);
-  }
-  return res.json();
+  if (!r.ok) throw new Error(`Gagal (GitHub ${r.status}) pada ${path}`);
+  return r.json();
 }
 
 const keBase64 = (bytes) => {
   let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s);
 };
 
-async function ambil() {
+async function muat() {
   const f = await api('articles.json');
   const bytes = Uint8Array.from(atob(f.content.replace(/\n/g, '')), (c) => c.charCodeAt(0));
-  return { data: JSON.parse(new TextDecoder().decode(bytes)), sha: f.sha };
+  artikel = JSON.parse(new TextDecoder().decode(bytes));
+  sha = f.sha;
+  tampil();
 }
 
-function simpan(data, sha, message) {
-  const content = keBase64(new TextEncoder().encode(JSON.stringify(data, null, 1)));
-  return api('articles.json', { message, content, sha });
+async function simpan(pesanCommit) {
+  const isi = new TextEncoder().encode(JSON.stringify(artikel, null, 2));
+  const r = await api('articles.json', { method: 'PUT',
+    body: JSON.stringify({ message: pesanCommit, content: keBase64(isi), sha }) });
+  sha = r.content.sha;
 }
 
-function isiDaftar(data) {
-  artikel = data;
-  $('daftar').replaceChildren(new Option('Artikel baru', ''), ...data.map((a) => new Option(a.judul, a.id)));
+function tombol(teks, kelas, aksi) {
+  const b = document.createElement('button');
+  b.textContent = teks;
+  b.className = kelas;
+  b.onclick = aksi;
+  return b;
 }
 
-// Gambar dikecilkan dan data lokasinya dibuang.
-async function olahFoto(file) {
-  const bmp = await createImageBitmap(file);
-  const skala = Math.min(1, 1600 / bmp.width);
-  const c = document.createElement('canvas');
-  c.width = Math.round(bmp.width * skala);
-  c.height = Math.round(bmp.height * skala);
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82));
+function tampil() {
+  $('daftar').replaceChildren(...artikel.map((a) => {
+    const box = document.createElement('div');
+    box.className = 'item';
+    const j = document.createElement('p');
+    j.textContent = `${a.judul} (${a.kanal})`;
+    box.append(j, tombol('Ubah', '', () => ubah(a)), ' ',
+      tombol('Hapus', 'merah', jalankan(() => hapus(a.id))));
+    return box;
+  }));
+  if (!artikel.length) $('daftar').textContent = 'Belum ada artikel.';
 }
 
-function baca() {
-  const v = Object.fromEntries(TEKS.map((k) => [k, $(k).value.trim()]));
-  v.isi = v.isi.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-  if (!v.judul || !v.ringkasan || !v.isi.length) throw new Error('Judul, ringkasan, dan isi wajib diisi.');
-  v.sumber = v.sumber.split('\n').map((b) => b.trim()).filter(Boolean).map((b) => {
-    const [nama, ...sisa] = b.split('|');
-    let url = sisa.join('|').trim();
-    let n = nama.trim();
-    if (!url && /^https?:\/\//i.test(n)) { url = n; n = ''; }
-    return { nama: n || url, url };
-  });
-  return v;
+function bersih() {
+  edit = null;
+  for (const id of ['judul', 'ringkasan', 'isi', 'foto', 'alt', 'sumber']) $(id).value = '';
+  $('mode').textContent = 'Tulis artikel';
+  $('terbit').textContent = 'Terbitkan';
 }
 
-function pratinjau() {
-  const v = baca();
-  const el = (tag, teks) => Object.assign(document.createElement(tag), { textContent: teks });
-  const node = [el('p', 'PRATINJAU, belum terbit'), el('h2', v.judul), el('strong', v.kanal), el('p', v.ringkasan)];
-  const file = $('foto').files[0];
-  if (file) node.push(Object.assign(document.createElement('img'), { src: URL.createObjectURL(file), alt: v.alt }));
-  $('pratinjau').replaceChildren(...node, ...v.isi.map((p) => el('p', p)),
-    ...v.sumber.map((s) => el('p', 'Sumber: ' + s.nama)));
+function ubah(a) {
+  bersih();
+  edit = a.id;
+  $('judul').value = a.judul;
+  $('kanal').value = a.kanal;
+  $('ringkasan').value = a.ringkasan;
+  $('isi').value = a.isi.join('\n\n');
+  $('alt').value = a.alt || '';
+  $('sumber').value = (a.sumber || []).map((s) => `${s.nama} | ${s.url || ''}`).join('\n');
+  $('mode').textContent = 'Ubah artikel';
+  $('terbit').textContent = 'Simpan perubahan';
+  window.scrollTo(0, 0);
+}
+
+async function unggahFoto(file) {
+  const jenis = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
+  if (!jenis || file.size > 3 * 1024 * 1024) throw new Error('Foto harus JPG, PNG, atau WebP, maksimal 3 MB.');
+  const path = `assets/img/foto-${Date.now()}.${jenis}`;
+  const content = keBase64(new Uint8Array(await file.arrayBuffer()));
+  await api(path, { method: 'PUT', body: JSON.stringify({ message: 'Unggah foto', content }) });
+  return path;
+}
+
+async function buangFoto(path) {
+  if (!/^assets\/img\/[\w-]+\.(jpg|png|webp)$/.test(path || '')) return;
+  if (artikel.some((a) => a.gambar === path)) return;
+  try {
+    const f = await api(path);
+    await api(path, { method: 'DELETE', body: JSON.stringify({ message: 'Hapus foto', sha: f.sha }) });
+  } catch { /* foto sudah tidak ada */ }
 }
 
 async function terbitkan() {
-  const v = baca();
-  const lama = $('daftar').value;
+  const judul = $('judul').value.trim();
+  const isi = $('isi').value.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  if (!judul || !isi.length) return say('Judul dan isi wajib diisi.');
+  const idEdit = edit;
+  say('Menyimpan…');
+  await muat();
+  const lama = artikel.find((a) => a.id === idEdit);
+  if (idEdit && !lama) return say('Artikel ini sudah tidak ada.');
   const file = $('foto').files[0];
-  if (!confirm('Terbitkan ke portal publik?')) return;
-  status('Mengirim…');
-  const { data, sha } = await ambil();
-  const i = data.findIndex((a) => a.id === lama);
-  if (lama && i < 0) throw new Error('Artikel itu sudah tidak ada. Sambungkan ulang.');
-  const slug = v.judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
-  const item = { terbit: new Date().toISOString(), ...data[i], ...v, id: lama || `${slug || 'artikel'}-${Date.now().toString(36)}` };
-  if (file) {
-    const bytes = new Uint8Array(await (await olahFoto(file)).arrayBuffer());
-    item.gambar = `assets/img/${item.id}-${Date.now().toString(36)}.jpg`;
-    await api(item.gambar, { message: `Foto: ${v.judul} [skip netlify]`, content: keBase64(bytes) });
-  }
-  if (i < 0) data.unshift(item); else data[i] = item;
-  await simpan(data, sha, 'Terbit: ' + v.judul);
-  isiDaftar(data);
-  $('daftar').value = item.id;
-  $('foto').value = '';
-  status('Terkirim. Tunggu beberapa menit, lalu muat ulang portal.');
+  const slug = judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const baru = {
+    ...lama,
+    id: lama ? lama.id : `${slug}-${Date.now()}`,
+    judul, isi,
+    kanal: $('kanal').value,
+    ringkasan: $('ringkasan').value.trim(),
+    terbit: lama ? lama.terbit : new Date().toISOString(),
+    gambar: file ? await unggahFoto(file) : (lama?.gambar || ''),
+    alt: $('alt').value.trim(),
+    sumber: $('sumber').value.split('\n').filter((b) => b.trim()).map((b) => {
+      const [nama, ...url] = b.split('|');
+      return { nama: nama.trim(), url: url.join('|').trim() };
+    })
+  };
+  artikel = lama ? artikel.map((a) => (a.id === idEdit ? baru : a)) : [baru, ...artikel];
+  await simpan(`Terbitkan: ${judul}`);
+  if (file && lama) await buangFoto(lama.gambar);
+  bersih();
+  tampil();
+  say('Tersimpan. Tunggu 1–5 menit sampai portal diperbarui.');
 }
 
-async function hapus() {
-  const id = $('daftar').value;
-  if (!id) throw new Error('Pilih artikel yang akan dihapus.');
-  if (!confirm('Hapus artikel ini dari portal?')) return;
-  const { data, sha } = await ambil();
-  const sisa = data.filter((a) => a.id !== id);
-  await simpan(sisa, sha, 'Hapus: ' + id);
-  isiDaftar(sisa);
-  status('Artikel dihapus.');
+async function hapus(id) {
+  await muat();
+  const a = artikel.find((x) => x.id === id);
+  if (!a || !confirm(`Hapus artikel "${a.judul}"?`)) return;
+  artikel = artikel.filter((x) => x.id !== id);
+  await simpan(`Hapus: ${a.judul}`);
+  await buangFoto(a.gambar);
+  if (edit === id) bersih();
+  tampil();
+  say('Terhapus. Tunggu 1–5 menit sampai portal diperbarui.');
 }
 
-function aksi(id, fn) {
-  $(id).addEventListener('click', async () => {
-    const tombol = document.querySelectorAll('button');
-    tombol.forEach((b) => { b.disabled = true; });
-    try { await fn(); } catch (e) { status(e.message); }
-    tombol.forEach((b) => { b.disabled = false; });
-  });
+function jalankan(fn) {
+  return async () => {
+    const semua = () => document.querySelectorAll('button');
+    semua().forEach((b) => { b.disabled = true; });
+    try { await fn(); } catch (e) { say(e.message); }
+    semua().forEach((b) => { b.disabled = false; });
+  };
 }
 
-aksi('muat', async () => { status('Menyambungkan…'); isiDaftar((await ambil()).data); status('Tersambung.'); });
-aksi('lihat', pratinjau);
-aksi('terbit', terbitkan);
-aksi('hapus', hapus);
-
-$('daftar').addEventListener('change', () => {
-  const a = artikel.find((x) => x.id === $('daftar').value) || {};
-  for (const k of TEKS) $(k).value = k === 'isi' ? (a.isi || []).join('\n\n') : k === 'sumber' ? (a.sumber || []).map((s) => s.url ? `${s.nama} | ${s.url}` : s.nama).join('\n') : a[k] || (k === 'kanal' ? 'AI Indonesia' : '');
-  $('foto').value = '';
-  $('pratinjau').replaceChildren();
+$('buka').onclick = jalankan(async () => {
+  token = $('token').value.trim();
+  say('Memuat…');
+  await muat();
+  $('token').value = '';
+  $('masuk').hidden = true;
+  $('ruang').hidden = false;
+  say('');
 });
-
-document.addEventListener('input', () => {
-  try { localStorage.setItem('draf', JSON.stringify(Object.fromEntries(['daftar', ...TEKS].map((k) => [k, $(k).value])))); } catch {}
-});
-try {
-  const d = JSON.parse(localStorage.getItem('draf'));
-  if (d && !d.daftar) for (const k of TEKS) $(k).value = d[k] || $(k).value;
-} catch {}
+$('terbit').onclick = jalankan(terbitkan);
+$('batal').onclick = bersih;
