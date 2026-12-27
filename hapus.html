@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Tarik Artikel | Redaksi Zaviera Information</title>
+<style>body{font:16px/1.6 system-ui;max-width:640px;margin:auto;padding:16px}input,button{font:inherit;padding:10px;margin:4px 0;border-radius:6px;border:1px solid #999}.i{width:100%;box-sizing:border-box}button{background:#047857;color:#fff;border:0}#del{background:#9f1239}label.f{display:block;padding:8px 0;border-bottom:1px solid #ddd;overflow-wrap:anywhere}</style>
+</head><body>
+<h1>Tarik Artikel</h1>
+<label>Pemilik repositori<input class="i" id="owner" value="yulian-a11y"></label>
+<label>Nama repositori<input class="i" id="repo" value="Zaviera-Informesyen-"></label>
+<label>Folder tempat artikel<input class="i" id="dir" placeholder="contoh: berita"></label>
+<label>Token GitHub (tidak disimpan)<input class="i" id="token" type="password" autocomplete="off"></label>
+<button id="load">Muat daftar</button>
+<p><label><input type="checkbox" id="all"> Pilih semua</label></p>
+<div id="list"></div>
+<button id="del">Hapus yang dipilih</button>
+<p id="msg" role="status"></p>
+<script src="hapus.js"></script>
+</body></html>
